@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Watchlist</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #080808;
+      --surface: #111;
+      --card: #161616;
+      --border: #222;
+      --gold: #f5c518;
+      --gold-dim: #a8861a;
+      --text: #ececec;
+      --muted: #555;
+      --green: #4caf7d;
+      --red: #e05252;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+    .bg-blob { position: fixed; border-radius: 50%; filter: blur(120px); pointer-events: none; z-index: 0; opacity: 0.10; }
+    .blob-1 { width: 600px; height: 600px; background: #f5c518; top: -200px; left: -200px; }
+    .blob-2 { width: 400px; height: 400px; background: #5b8dee; bottom: -100px; right: -100px; }
+
+    header {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(8,8,8,0.88); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2.5rem; height: 68px;
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.9rem; letter-spacing: 4px; color: var(--gold); flex-shrink: 0; }
+    .logo span { color: var(--text); }
+    .header-filters { display: flex; gap: 0.5rem; flex-shrink: 0; }
+    .filter-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      padding: 0.38rem 1rem; border-radius: 20px; cursor: pointer;
+      font-family: 'DM Sans', sans-serif; font-size: 0.78rem; transition: all 0.2s; white-space: nowrap;
+    }
+    .filter-btn:hover { border-color: #444; color: var(--text); }
+    .filter-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(245,197,24,0.06); }
+
+    main { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 2.5rem; }
+
+    /* ── OMDB SEARCH SECTION ── */
+    .omdb-section {
+      background: linear-gradient(135deg, rgba(245,197,24,0.04), rgba(255,255,255,0.02));
+      border: 1px solid var(--border); border-radius: 16px;
+      padding: 1.75rem; margin-bottom: 2.5rem; transition: border-color 0.3s;
+    }
+    .omdb-section:focus-within { border-color: rgba(245,197,24,0.3); }
+    .omdb-section h2 { font-family: 'Bebas Neue', sans-serif; letter-spacing: 2px; font-size: 1rem; color: var(--muted); margin-bottom: 1.1rem; }
+
+    .omdb-search-row { display: flex; gap: 0.75rem; }
+    .omdb-search-row input {
+      flex: 1; background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      color: var(--text); padding: 0.65rem 1.1rem; border-radius: 10px;
+      font-family: 'DM Sans', sans-serif; font-size: 0.9rem; outline: none; transition: all 0.2s;
+    }
+    .omdb-search-row input:focus { border-color: var(--gold); background: rgba(245,197,24,0.04); }
+    .search-btn {
+      background: var(--gold); color: #000; border: none; padding: 0.65rem 1.6rem;
+      border-radius: 10px; font-family: 'DM Sans', sans-serif; font-weight: 500;
+      font-size: 0.88rem; cursor: pointer; transition: all 0.2s; white-space: nowrap;
+    }
+    .search-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(245,197,24,0.3); }
+    .search-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* OMDB Results */
+    .omdb-results {
+      margin-top: 1.25rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 0.75rem;
+    }
+
+    .omdb-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; cursor: pointer; transition: all 0.2s;
+      animation: cardIn 0.3s ease forwards; opacity: 0;
+      position: relative;
+    }
+    .omdb-card:hover { border-color: var(--gold); transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+    .omdb-card.already-added { border-color: var(--green); opacity: 0.6; pointer-events: none; }
+
+    .omdb-card img {
+      width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; transition: transform 0.3s;
+    }
+    .omdb-card:hover img { transform: scale(1.04); }
+
+    .omdb-card-placeholder {
+      width: 100%; aspect-ratio: 2/3; background: var(--surface);
+      display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #333;
+    }
+
+    .omdb-card-body { padding: 0.6rem; }
+    .omdb-card-title { font-size: 0.78rem; font-weight: 500; margin-bottom: 0.25rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .omdb-card-year { font-size: 0.68rem; color: var(--muted); }
+
+    .already-badge {
+      position: absolute; top: 6px; right: 6px;
+      background: var(--green); color: #000; font-size: 0.6rem;
+      padding: 0.15rem 0.4rem; border-radius: 4px; font-weight: 600;
+    }
+
+    /* Add Modal */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(8px); z-index: 200;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 0; width: 420px; max-width: 95vw; overflow: hidden;
+      transform: scale(0.92) translateY(20px); transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+    }
+    .modal-overlay.open .modal { transform: scale(1) translateY(0); }
+
+    .modal-poster-wrap { position: relative; height: 180px; overflow: hidden; }
+    .modal-poster { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+    .modal-poster-placeholder { width: 100%; height: 100%; background: var(--card); display: flex; align-items: center; justify-content: center; font-size: 3rem; }
+    .modal-poster-gradient { position: absolute; inset: 0; background: linear-gradient(to top, var(--surface) 0%, transparent 60%); }
+
+    .modal-body { padding: 1.5rem; }
+    .modal-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; letter-spacing: 1px; margin-bottom: 0.25rem; }
+    .modal-year { font-size: 0.8rem; color: var(--muted); margin-bottom: 1.25rem; }
+
+    .modal-fields { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.25rem; }
+    .modal-fields input, .modal-fields select {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 0.6rem 1rem; border-radius: 8px; font-family: 'DM Sans', sans-serif;
+      font-size: 0.88rem; outline: none; transition: border-color 0.2s;
+    }
+    .modal-fields input:focus, .modal-fields select:focus { border-color: var(--gold); }
+
+    .modal-actions { display: flex; gap: 0.6rem; }
+    .btn-confirm {
+      flex: 1; background: var(--gold); color: #000; border: none;
+      padding: 0.7rem; border-radius: 8px; font-family: 'DM Sans', sans-serif;
+      font-weight: 500; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-confirm:hover { background: #ffd740; }
+    .btn-cancel {
+      flex: 1; background: transparent; color: var(--muted); border: 1px solid var(--border);
+      padding: 0.7rem; border-radius: 8px; font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-cancel:hover { border-color: #444; color: var(--text); }
+
+    /* Stats */
+    .stats { display: flex; gap: 0.75rem; margin-bottom: 2rem; flex-wrap: wrap; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 1rem 1.5rem; display: flex; align-items: center; gap: 0.75rem;
+    }
+    .stat-icon { font-size: 1.4rem; }
+    .stat-number { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; line-height: 1; color: var(--gold); }
+    .stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+    /* My list search */
+    .list-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; gap: 1rem; }
+    .section-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 2px; color: var(--muted); }
+    .list-search-wrap { position: relative; }
+    .list-search-wrap input {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--text);
+      padding: 0.45rem 1rem 0.45rem 2.2rem; border-radius: 20px;
+      font-family: 'DM Sans', sans-serif; font-size: 0.82rem; outline: none; transition: all 0.2s; width: 220px;
+    }
+    .list-search-wrap input:focus { border-color: var(--gold); background: rgba(245,197,24,0.04); }
+    .list-search-icon { position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 0.8rem; pointer-events: none; }
+    .results-count { font-size: 0.78rem; color: var(--muted); }
+
+    /* Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 1.25rem; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; transition: transform 0.25s cubic-bezier(.34,1.56,.64,1), border-color 0.25s, box-shadow 0.25s;
+      animation: cardIn 0.35s ease forwards; opacity: 0;
+    }
+    @keyframes cardIn { from { opacity:0; transform:translateY(16px) scale(0.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+    .card:hover { transform: translateY(-6px); border-color: #333; box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+
+    .card-poster-wrap { position: relative; overflow: hidden; }
+    .card-poster { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; transition: transform 0.4s; }
+    .card:hover .card-poster { transform: scale(1.04); }
+    .card-poster-placeholder { width: 100%; aspect-ratio: 2/3; background: linear-gradient(135deg, #1a1a1a, #111); display: flex; align-items: center; justify-content: center; font-size: 3rem; color: #333; }
+
+    .card-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 50%); opacity: 0; transition: opacity 0.3s; display: flex; align-items: flex-end; padding: 1rem; }
+    .card:hover .card-overlay { opacity: 1; }
+    .card-desc { font-size: 0.72rem; color: rgba(255,255,255,0.8); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .card-body { padding: 0.85rem; }
+    .card-title { font-weight: 500; font-size: 0.88rem; margin-bottom: 0.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }
+    .card-genre { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .card-rating { font-size: 0.8rem; color: var(--gold); font-weight: 500; }
+    .status-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.65rem; padding: 0.18rem 0.6rem; border-radius: 20px; margin-bottom: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 500; }
+    .badge-want    { background: rgba(245,197,24,0.08); color: var(--gold-dim); border: 1px solid rgba(245,197,24,0.15); }
+    .badge-watched { background: rgba(76,175,125,0.08); color: var(--green);    border: 1px solid rgba(76,175,125,0.15); }
+
+    .card-actions { display: flex; gap: 0.4rem; }
+    .btn-watched, .btn-delete { flex: 1; padding: 0.4rem; border: none; border-radius: 7px; font-size: 0.72rem; cursor: pointer; font-family: 'DM Sans', sans-serif; font-weight: 500; transition: all 0.2s; }
+    .btn-watched { background: rgba(76,175,125,0.1); color: var(--green); border: 1px solid rgba(76,175,125,0.15); }
+    .btn-watched:hover { background: rgba(76,175,125,0.22); }
+    .btn-delete  { background: rgba(224,82,82,0.08); color: var(--red); border: 1px solid rgba(224,82,82,0.12); }
+    .btn-delete:hover  { background: rgba(224,82,82,0.2); }
+
+    .empty, .loading { grid-column: 1/-1; text-align: center; padding: 4rem 2rem; color: var(--muted); }
+    .empty-icon { font-size: 3rem; margin-bottom: 1rem; opacity: 0.5; }
+    .spinner { width: 28px; height: 28px; border: 2px solid var(--border); border-top-color: var(--gold); border-radius: 50%; animation: spin 0.7s linear infinite; margin: 0 auto 1rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1.2rem; font-size: 0.85rem; z-index: 999; transform: translateY(100px); opacity: 0; transition: all 0.3s cubic-bezier(.34,1.56,.64,1); }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-color: rgba(76,175,125,0.4); color: var(--green); }
+    .toast.error   { border-color: rgba(224,82,82,0.4);  color: var(--red); }
+
+    mark { background: rgba(245,197,24,0.25); color: var(--gold); border-radius: 2px; padding: 0 1px; }
+
+    .omdb-empty { margin-top: 1rem; text-align: center; color: var(--muted); font-size: 0.85rem; padding: 1rem; }
+  </style>
+</head>
+<body>
+
+<div class="bg-blob blob-1"></div>
+<div class="bg-blob blob-2"></div>
+<div class="toast" id="toast"></div>
+
+<!-- ADD MODAL -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOutside(event)">
+  <div class="modal" id="modal">
+    <div class="modal-poster-wrap">
+      <img class="modal-poster" id="modalPoster" src="" alt="" />
+      <div class="modal-poster-gradient"></div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-title" id="modalTitle"></div>
+      <div class="modal-year" id="modalYear"></div>
+      <div class="modal-fields">
+        <input id="modalGenre" type="text" placeholder="Είδος (Action, Drama...)" />
+        <input id="modalRating" type="number" placeholder="Βαθμολογία 0-10" min="0" max="10" step="0.1" />
+        <select id="modalStatus">
+          <option value="want_to_watch">🕐 Θέλω να δω</option>
+          <option value="watched">✓ Το είδα ήδη</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">Ακύρωση</button>
+        <button class="btn-confirm" onclick="confirmAdd()">+ Προσθήκη</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">WATCH<span>LIST</span></div>
+  <div class="header-filters">
+    <button class="filter-btn active" onclick="setFilter('all', this)">Όλες</button>
+    <button class="filter-btn" onclick="setFilter('want_to_watch', this)">Θέλω να δω</button>
+    <button class="filter-btn" onclick="setFilter('watched', this)">Είδα</button>
+  </div>
+</header>
+
+<main>
+  <!-- OMDB Search -->
+  <div class="omdb-section">
+    <h2>🔍 ΑΝΑΖΗΤΗΣΗ ΤΑΙΝΙΑΣ</h2>
+    <div class="omdb-search-row">
+      <input type="text" id="omdbInput" placeholder="π.χ. Iron Man, Batman, Inception..." />
+      <button class="search-btn" id="searchBtn" onclick="searchOMDB()">Αναζήτηση</button>
+    </div>
+    <div id="omdbResults"></div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-icon">🎬</div>
+      <div><div class="stat-number" id="stat-total">0</div><div class="stat-label">Σύνολο</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">✅</div>
+      <div><div class="stat-number" id="stat-watched">0</div><div class="stat-label">Είδα</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🕐</div>
+      <div><div class="stat-number" id="stat-want">0</div><div class="stat-label">Θέλω να δω</div></div>
+    </div>
+  </div>
+
+  <!-- My List -->
+  <div class="list-controls">
+    <div style="display:flex;align-items:center;gap:1rem;">
+      <div class="section-title">Η ΛΙΣΤΑ ΜΟΥ</div>
+      <div class="results-count" id="resultsCount"></div>
+    </div>
+    <div class="list-search-wrap">
+      <span class="list-search-icon">🔍</span>
+      <input type="text" placeholder="Φίλτρο λίστας..." oninput="filterList(this.value)" />
+    </div>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="loading"><div class="spinner"></div>Φόρτωση...</div>
+  </div>
+</main>
+
+<script>
+  const API = 'http://localhost:8000';
+  let allMovies = [];
+  let currentFilter = 'all';
+  let listSearch = '';
+  let selectedOMDB = null; // ταινία που επιλέχθηκε για προσθήκη
+
+  // ── Toast ──
+  function showToast(msg, type = 'success') {
+    const t = document.getElementById('toast');
+    t.textContent = (type === 'success' ? '✓ ' : '✕ ') + msg;
+    t.className = `toast ${type} show`;
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  // ── Load my list ──
+  async function loadMovies() {
+    try {
+      const res = await fetch(`${API}/movies`);
+      allMovies = await res.json();
+      updateStats();
+      renderMovies();
+    } catch {
+      document.getElementById('grid').innerHTML = '<div class="empty"><div class="empty-icon">⚠️</div><p>Δεν μπόρεσε να συνδεθεί με το API.</p></div>';
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('stat-total').textContent   = allMovies.length;
+    document.getElementById('stat-watched').textContent = allMovies.filter(m => m.status === 'watched').length;
+    document.getElementById('stat-want').textContent    = allMovies.filter(m => m.status === 'want_to_watch').length;
+  }
+
+  function highlight(text, q) {
+    if (!q) return text;
+    const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    return text.replace(re, '<mark>$1</mark>');
+  }
+
+  function renderMovies() {
+    let movies = currentFilter === 'all' ? allMovies : allMovies.filter(m => m.status === currentFilter);
+    if (listSearch) movies = movies.filter(m => m.title.toLowerCase().includes(listSearch.toLowerCase()) || (m.genre||'').toLowerCase().includes(listSearch.toLowerCase()));
+
+    document.getElementById('resultsCount').textContent = movies.length > 0 ? `${movies.length} ταινίες` : '';
+    const grid = document.getElementById('grid');
+
+    if (!movies.length) {
+      grid.innerHTML = '<div class="empty"><div class="empty-icon">🎬</div><p>Δεν βρέθηκαν ταινίες.</p></div>';
+      return;
+    }
+
+    grid.innerHTML = movies.map((m, i) => `
+      <div class="card" style="animation-delay:${i*40}ms">
+        <div class="card-poster-wrap">
+          ${m.poster_url ? `<img class="card-poster" src="${m.poster_url}" alt="${m.title}" loading="lazy"/>` : `<div class="card-poster-placeholder">🎬</div>`}
+          ${m.description ? `<div class="card-overlay"><div class="card-desc">${m.description}</div></div>` : ''}
+        </div>
+        <div class="card-body">
+          <div class="card-title" title="${m.title}">${highlight(m.title, listSearch)}</div>
+          <div class="card-meta">
+            <span class="card-genre">${highlight(m.genre||'—', listSearch)}</span>
+            <span class="card-rating">★ ${m.rating||'—'}</span>
+          </div>
+          <span class="status-badge ${m.status==='watched' ? 'badge-watched' : 'badge-want'}">
+            ${m.status==='watched' ? '✓ Είδα' : '○ Θέλω να δω'}
+          </span>
+          <div class="card-actions">
+            <button class="btn-watched" onclick="toggleStatus(${m.id},'${m.status}')">
+              ${m.status==='watched' ? 'Αναίρεση' : '✓ Το είδα'}
+            </button>
+            <button class="btn-delete" onclick="deleteMovie(${m.id})">✕</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function filterList(q) { listSearch = q; renderMovies(); }
+
+  function setFilter(f, el) {
+    currentFilter = f;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    renderMovies();
+  }
+
+  // ── OMDB Search ──
+  async function searchOMDB() {
+    const q = document.getElementById('omdbInput').value.trim();
+    if (!q) return;
+
+    const btn = document.getElementById('searchBtn');
+    btn.textContent = 'Αναζήτηση...';
+    btn.disabled = true;
+
+    const container = document.getElementById('omdbResults');
+    container.innerHTML = '<div class="omdb-empty"><div class="spinner" style="margin:0.5rem auto"></div></div>';
+
+    try {
+      const res = await fetch(`${API}/search?q=${encodeURIComponent(q)}`);
+      const results = await res.json();
+
+      if (!results.length) {
+        container.innerHTML = '<div class="omdb-empty">Δεν βρέθηκαν αποτελέσματα.</div>';
+      } else {
+        const addedTitles = allMovies.map(m => m.title.toLowerCase());
+        container.innerHTML = `<div class="omdb-results">` +
+          results.map((r, i) => {
+            const added = addedTitles.includes(r.Title.toLowerCase());
+            return `
+              <div class="omdb-card ${added ? 'already-added' : ''}" style="animation-delay:${i*40}ms" onclick="${added ? '' : `openModal(${i})`}" data-index="${i}">
+                ${r.Poster && r.Poster !== 'N/A'
+                  ? `<img src="${r.Poster}" alt="${r.Title}" loading="lazy"/>`
+                  : `<div class="omdb-card-placeholder">🎬</div>`
+                }
+                <div class="omdb-card-body">
+                  <div class="omdb-card-title">${r.Title}</div>
+                  <div class="omdb-card-year">${r.Year}</div>
+                </div>
+                ${added ? '<div class="already-badge">✓ ΕΧΕΙΣ</div>' : ''}
+              </div>
+            `;
+          }).join('') +
+        `</div>`;
+
+        // Αποθηκεύουμε τα results για το modal
+        window._omdbResults = results;
+      }
+    } catch {
+      container.innerHTML = '<div class="omdb-empty">Σφάλμα σύνδεσης.</div>';
+    }
+
+    btn.textContent = 'Αναζήτηση';
+    btn.disabled = false;
+  }
+
+  // Enter για αναζήτηση
+  document.getElementById('omdbInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchOMDB();
+  });
+
+  // ── Modal ──
+  function openModal(index) {
+    const r = window._omdbResults[index];
+    selectedOMDB = r;
+
+    document.getElementById('modalTitle').textContent = r.Title;
+    document.getElementById('modalYear').textContent  = r.Year + ' · ' + (r.Type || 'movie');
+    document.getElementById('modalGenre').value  = '';
+    document.getElementById('modalRating').value = '';
+    document.getElementById('modalStatus').value = 'want_to_watch';
+
+    const poster = document.getElementById('modalPoster');
+    if (r.Poster && r.Poster !== 'N/A') {
+      poster.src = r.Poster;
+      poster.style.display = 'block';
+    } else {
+      poster.style.display = 'none';
+    }
+
+    document.getElementById('modalOverlay').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('open');
+    selectedOMDB = null;
+  }
+
+  function closeModalOutside(e) {
+    if (e.target === document.getElementById('modalOverlay')) closeModal();
+  }
+
+  async function confirmAdd() {
+    if (!selectedOMDB) return;
+
+    const genre  = document.getElementById('modalGenre').value.trim();
+    const rating = parseFloat(document.getElementById('modalRating').value) || 0;
+    const status = document.getElementById('modalStatus').value;
+
+    const btn = document.querySelector('.btn-confirm');
+    btn.textContent = 'Προσθήκη...';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch(`${API}/movies`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: selectedOMDB.Title, genre, rating, status })
+      });
+      const movie = await res.json();
+      allMovies.unshift(movie);
+      updateStats();
+      renderMovies();
+      showToast(`"${movie.title}" προστέθηκε!`);
+      closeModal();
+      // Ανανεώνουμε τα OMDB results για να δείξει ✓ ΕΧΕΙΣ
+      if (window._omdbResults) searchOMDB();
+    } catch {
+      showToast('Σφάλμα κατά την προσθήκη!', 'error');
+    }
+
+    btn.textContent = '+ Προσθήκη';
+    btn.disabled = false;
+  }
+
+  // ── CRUD ──
+  async function deleteMovie(id) {
+    const movie = allMovies.find(m => m.id === id);
+    await fetch(`${API}/movies/${id}`, { method: 'DELETE' });
+    allMovies = allMovies.filter(m => m.id !== id);
+    updateStats(); renderMovies();
+    showToast(`"${movie.title}" διαγράφηκε.`);
+  }
+
+  async function toggleStatus(id, current) {
+    const newStatus = current === 'watched' ? 'want_to_watch' : 'watched';
+    const res = await fetch(`${API}/movies/${id}?status=${newStatus}`, { method: 'PATCH' });
+    const updated = await res.json();
+    allMovies = allMovies.map(m => m.id === id ? updated : m);
+    updateStats(); renderMovies();
+    showToast(newStatus === 'watched' ? '✓ Σημειώθηκε ως "Είδα"' : 'Μετακινήθηκε στη λίστα');
+  }
+
+  loadMovies();
+</script>
+</body>
+</html>
