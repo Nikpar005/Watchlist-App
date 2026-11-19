@@ -18,7 +18,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-OMDB_API_KEY = "68e1ac2a"
+OMDB_API_KEY = os.getenv("OMDB_API_KEY")
 
 @app.get("/search")
 async def search_omdb(q: str):
